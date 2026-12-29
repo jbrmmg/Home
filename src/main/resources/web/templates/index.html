@@ -139,8 +139,14 @@
 
   .radio-group {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
   }
+
+  .stops-group .radio-pill:has(input:checked) { background: #1a2a3a; border-color: #2196f3; color: #2196f3; font-weight: bold; }
+
+  #guess-form .fields > .field-group:nth-child(-n+2) { flex: 0 0 100%; }
+  #stops-group { max-width: calc(10 * 36px + 9 * 4px); }
 
   .radio-pill {
     display: flex;
@@ -497,7 +503,7 @@
     </div>
     <div class="field-group">
       <label>Stops away</label>
-      <input type="number" id="stops" placeholder="0" min="0" onkeydown="onEnter(event)">
+      <div class="radio-group stops-group" id="stops-group"></div>
     </div>
     <div class="field-group">
       <label>Zones away</label>
@@ -626,8 +632,21 @@ function switchTab(name) {
 }
 
 // ─── Quiz Helper ─────────────────────────────────────────────────────────────
-function onEnter(e) {
-  if (e.key === 'Enter') addGuess();
+function buildStopsButtons(maxStops) {
+  const group = document.getElementById('stops-group');
+  if (!group || group.childElementCount > 0 || maxStops < 1) return;
+  for (let i = 1; i <= maxStops; i++) {
+    const label = document.createElement('label');
+    label.className = 'radio-pill';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'stops';
+    input.value = String(i);
+    if (i === 1) input.checked = true;
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(' ' + i));
+    group.appendChild(label);
+  }
 }
 
 function formatLastUpdated(iso) {
@@ -663,7 +682,7 @@ async function checkStatus() {
       refreshBtn.disabled = false;
       addBtn.disabled = false;
       document.getElementById('explain-btn').disabled = false;
-      if (!dataReady) loadStations();
+      if (!dataReady) { loadStations(); buildStopsButtons(s.maxStops); }
       dataReady = true;
       clearInterval(statusPollTimer);
       statusPollTimer = null;
@@ -713,14 +732,15 @@ async function refreshData() {
 
 async function addGuess() {
   const station = document.getElementById('station').value.trim();
-  const stops = parseInt(document.getElementById('stops').value);
+  const stopsInput = document.querySelector('input[name="stops"]:checked');
+  const stops = stopsInput ? parseInt(stopsInput.value) : NaN;
   const zones = parseInt(document.querySelector('input[name="zones"]:checked').value);
   const errorEl = document.getElementById('guess-error');
 
   errorEl.textContent = '';
 
   if (!station) { errorEl.textContent = 'Enter a station name.'; return; }
-  if (isNaN(stops) || stops < 0) { errorEl.textContent = 'Enter a valid stops value.'; return; }
+  if (isNaN(stops) || stops < 1) { errorEl.textContent = 'Select a stops value.'; return; }
 
   const r = await fetch('api/guess', {
     method: 'POST',
@@ -735,7 +755,8 @@ async function addGuess() {
   }
 
   document.getElementById('station').value = '';
-  document.getElementById('stops').value = '';
+  const firstStops = document.querySelector('input[name="stops"]');
+  if (firstStops) firstStops.checked = true;
   document.querySelector('input[name="zones"][value="0"]').checked = true;
   document.getElementById('station').focus();
 
@@ -874,7 +895,6 @@ function onStationKey(e) {
     if (idx >= 0 && items[idx]) {
       e.preventDefault();
       pickAc('station', 'ac-dropdown', items[idx].dataset.name);
-      document.getElementById('stops').focus();
     } else {
       dropdown.classList.remove('open');
       addGuess();
@@ -925,10 +945,10 @@ document.addEventListener('click', e => {
 
 function selectStation(name) {
   document.getElementById('station').value = name;
-  document.getElementById('stops').value = '';
+  const firstStops = document.querySelector('input[name="stops"]');
+  if (firstStops) firstStops.checked = true;
   document.querySelector('input[name="zones"][value="0"]').checked = true;
   document.getElementById('guess-error').textContent = '';
-  document.getElementById('stops').focus();
 }
 
 async function refreshBreakdown() {

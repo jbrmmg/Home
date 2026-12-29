@@ -39,6 +39,7 @@ public class StopCalculator {
     private final AtomicBoolean tflCalculating = new AtomicBoolean(false);
     private final AtomicBoolean mergedCalculating = new AtomicBoolean(false);
     private volatile Instant tflLastUpdated = null;
+    private volatile int maxStops = 0;
 
     private static final String SETTING_TFL_LAST_UPDATED = "tfl.lastUpdated";
 
@@ -96,12 +97,15 @@ public class StopCalculator {
         mergedReady.set(mergedRouteRepository.count() > 0);
         settingRepository.findById(SETTING_TFL_LAST_UPDATED)
                 .ifPresent(s -> tflLastUpdated = Instant.parse(s.getValue()));
-        log.info("Route status on startup — TFL: {}, merged: {}, lastUpdated: {}", tflReady.get(), mergedReady.get(), tflLastUpdated);
+        if (tflReady.get()) {
+            maxStops = routeRepository.findMaxStops().orElse(0);
+        }
+        log.info("Route status on startup — TFL: {}, merged: {}, lastUpdated: {}, maxStops: {}", tflReady.get(), mergedReady.get(), tflLastUpdated, maxStops);
     }
 
     public RouteStatus getStatus() {
         boolean calculating = tflCalculating.get() || mergedCalculating.get();
-        return new RouteStatus(tflReady.get(), mergedReady.get(), calculating, tflLastUpdated);
+        return new RouteStatus(tflReady.get(), mergedReady.get(), calculating, tflLastUpdated, maxStops);
     }
 
     @Async
@@ -153,6 +157,7 @@ public class StopCalculator {
         }
 
         routeRepository.saveAll(routes.values());
+        maxStops = routes.values().stream().mapToInt(Route::getStops).max().orElse(0);
         tflLastUpdated = Instant.now();
         Setting setting = new Setting();
         setting.setId(SETTING_TFL_LAST_UPDATED);
